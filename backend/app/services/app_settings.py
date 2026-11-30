@@ -18,6 +18,7 @@ def set_setting(db: Session, key: str, value: Any) -> None:
     row = db.get(AppSetting, key)
     if row is None:
         db.add(AppSetting(key=key, value=value, updated_at=utcnow()))
+        db.flush()
     else:
         row.value = value
         row.updated_at = utcnow()

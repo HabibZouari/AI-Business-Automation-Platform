@@ -113,7 +113,7 @@ def _reasoning_for(ctx: RunContext, state: LoopState) -> str:
 
 
 def execute_tool_call(ctx: RunContext, specs: dict[str, ToolSpec], call: dict, state: LoopState) -> str:
-    """Permission check â†’ argument validation â†’ approval policy â†’ execution. Idempotent per call id."""
+    """Permission check -> argument validation -> approval policy -> execution. Idempotent per call id."""
     call_id = call.get("id") or f"{state.get('iterations', 0)}:{call['name']}"
     name = call["name"]
 
@@ -213,18 +213,32 @@ def make_tools_node(ctx: RunContext, specs: list[ToolSpec]):
     return tools_node
 
 
-def structured_call(ctx: RunContext, schema, messages: list, step_name: str):
-    """Invokes the model for a validated structured output and records the step."""
+def structured_call(ctx: RunContext, schema, messages: list, step_name: str, max_attempts: int = 2):
+    """Invokes the model for a validated structured output and records the step.
+
+    If the output fails validation, the model is asked once more with the exact validation
+    error (a corrective retry) before the step is considered failed.
+    """
     llm = get_chat_model(ctx.llm_cfg, ctx.model, ctx.temperature)
     runnable = structured(llm, schema, ctx.llm_cfg)
-    with timed() as t:
-        out = runnable.invoke([SystemMessage(system_prompt(ctx)), *messages])
-    raw, parsed, error = out.get("raw"), out.get("parsed"), out.get("parsing_error")
-    if parsed is None:
-        record_step(ctx.run_id, "llm", step_name, output={"error": str(error)[:1000]}, status="error", duration_ms=t["ms"], tokens=usage_of(raw))
-        raise ValueError(f"Model did not return valid {schema.__name__}: {error}")
-    record_step(ctx.run_id, "llm", step_name, output=parsed.model_dump(mode="json"), duration_ms=t["ms"], tokens=usage_of(raw))
-    return parsed
+    conversation = [SystemMessage(system_prompt(ctx)), *messages]
+    error = None
+    for attempt in range(1, max_attempts + 1):
+        with timed() as t:
+            out = runnable.invoke(conversation)
+        raw, parsed, error = out.get("raw"), out.get("parsed"), out.get("parsing_error")
+        if parsed is not None:
+            record_step(ctx.run_id, "llm", step_name, output=parsed.model_dump(mode="json"), duration_ms=t["ms"], tokens=usage_of(raw))
+            return parsed
+        record_step(ctx.run_id, "llm", step_name, output={"error": str(error)[:1000], "attempt": attempt}, status="error", duration_ms=t["ms"], tokens=usage_of(raw))
+        conversation = [
+            *conversation,
+            HumanMessage(
+                f"Your previous answer was not a valid {schema.__name__}: {str(error)[:800]}\n"
+                "Return the object again with every field using the correct JSON type (arrays as arrays, not strings)."
+            ),
+        ]
+    raise ValueError(f"Model did not return valid {schema.__name__}: {error}")
 
 
 def final_answer(state: LoopState) -> str:

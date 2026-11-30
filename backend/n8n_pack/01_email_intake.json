@@ -1,0 +1,282 @@
+{
+  "nexus": {
+    "key": "nexus-email-intake",
+    "description": "Inbound email \u2192 normalise \u2192 Nexus Email Agent (AI classification, DB update) \u2192 wait for analysis \u2192 notify the team about high/urgent emails.",
+    "risk_level": "low",
+    "activate": true
+  },
+  "name": "Nexus \u00b7 Inbound Email Intake",
+  "nodes": [
+    {
+      "id": "in-webhook",
+      "name": "Inbound Email Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7b7c3b1e-5f7e-4a8e-9a43-0c1d2e3f4a01",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexus/email-inbound",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "in-normalize",
+      "name": "Normalize Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Normalises inbound email payloads from common providers (generic JSON, SendGrid Inbound\n// Parse, Mailgun routes, Postmark inbound) into the Nexus email contract.\nconst raw = $input.first().json.body || {};\nconst pick = (...keys) => {\n  for (const k of keys) {\n    if (raw[k] !== undefined && raw[k] !== null && raw[k] !== '') return raw[k];\n  }\n  return null;\n};\nlet from = pick('from', 'From', 'sender') || '';\nlet fromName = pick('from_name', 'FromName');\nif (from && typeof from === 'object') {\n  fromName = fromName || from.name || null;\n  from = from.address || from.email || '';\n}\nconst m = typeof from === 'string' ? from.match(/^\\s*\"?([^\"<]*?)\"?\\s*<([^>]+)>\\s*$/) : null;\nif (m) {\n  fromName = fromName || m[1].trim() || null;\n  from = m[2].trim();\n}\nlet provider = 'generic';\nif (raw.TextBody !== undefined || raw.HtmlBody !== undefined) provider = 'postmark';\nelse if (raw['body-plain'] !== undefined) provider = 'mailgun';\nelse if (raw.envelope !== undefined && raw.text !== undefined) provider = 'sendgrid';\nreturn [{\n  json: {\n    message_id: pick('message_id', 'MessageID', 'Message-Id', 'messageId'),\n    from: String(from).trim().toLowerCase(),\n    from_name: fromName,\n    to: pick('to', 'To', 'recipient'),\n    subject: pick('subject', 'Subject') || '',\n    text: pick('text', 'TextBody', 'body-plain', 'stripped-text', 'body'),\n    html: pick('html', 'HtmlBody', 'body-html'),\n    date: pick('date', 'Date'),\n    provider,\n  },\n}];"
+      }
+    },
+    {
+      "id": "in-respond",
+      "name": "Respond with Execution ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, executionId: $execution.id }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "in-send",
+      "name": "Send to Nexus Email Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "__NEXUS_API_URL__/api/v1/hooks/n8n/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $json, { resume_url: $execution.resumeUrl, n8n_execution_id: String($execution.id) })) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "in-wait",
+      "name": "Wait for AI Analysis",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "7b7c3b1e-5f7e-4a8e-9a43-0c1d2e3f4a02",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "basicAuth",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {}
+      },
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "__CRED_RESUME_AUTH_ID__",
+          "name": "Nexus Resume Auth"
+        }
+      }
+    },
+    {
+      "id": "in-urgent",
+      "name": "High or Urgent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "in-urgent-c0",
+              "leftValue": "={{ $json.body && $json.body.analysis ? $json.body.analysis.priority : '' }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "in-urgent-c1",
+              "leftValue": "={{ $json.body && $json.body.analysis ? $json.body.analysis.priority : '' }}",
+              "rightValue": "urgent",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "in-notify",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1340,
+        -100
+      ],
+      "parameters": {
+        "fromEmail": "__SMTP_FROM__",
+        "toEmail": "__NOTIFY_EMAIL__",
+        "subject": "=[{{ $json.body.analysis.priority.toUpperCase() }}] {{ $('Normalize Email').item.json.subject }}",
+        "emailFormat": "text",
+        "options": {
+          "appendAttribution": false
+        },
+        "text": "=Nexus AI flagged a {{ $json.body.analysis.priority }} priority email.\n\nFrom: {{ $('Normalize Email').item.json.from }}\nSubject: {{ $('Normalize Email').item.json.subject }}\nCategory: {{ $json.body.analysis.category }} | Sentiment: {{ $json.body.analysis.sentiment }}\n\nSummary: {{ $json.body.analysis.summary }}\n\nOpen in Nexus: __APP_URL__/inbox/{{ $json.body.email_id }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "__CRED_SMTP_ID__",
+          "name": "Nexus SMTP"
+        }
+      }
+    },
+    {
+      "id": "in-skip",
+      "name": "No Notification Needed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        100
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Inbound Email Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Email": {
+      "main": [
+        [
+          {
+            "node": "Respond with Execution ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond with Execution ID": {
+      "main": [
+        [
+          {
+            "node": "Send to Nexus Email Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Nexus Email Agent": {
+      "main": [
+        [
+          {
+            "node": "Wait for AI Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for AI Analysis": {
+      "main": [
+        [
+          {
+            "node": "High or Urgent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High or Urgent?": {
+      "main": [
+        [
+          {
+            "node": "Notify Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Notification Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "__ERROR_WORKFLOW_ID__",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true
+  }
+}

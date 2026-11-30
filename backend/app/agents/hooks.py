@@ -16,6 +16,28 @@ def on_completed(template: str, run_id: uuid.UUID, input: dict, output: dict) ->
         apply_report_result(uuid.UUID(input["report_id"]), run_id, output)
 
 
+def callback_payload(template: str, input: dict, status: str, output: dict | None) -> dict:
+    """Body POSTed to the waiting n8n execution when a run finishes."""
+    payload: dict = {"stage": status}
+    output = output or {}
+    if template == "reporting" and input.get("report_id"):
+        from app.services.reports import callback_payload as report_payload
+
+        payload["report"] = report_payload(uuid.UUID(input["report_id"]))
+    elif output.get("structured"):
+        assessment = dict(output["structured"])
+        if input.get("output_schema") == "event_assessment" and assessment.get("severity") in ("high", "critical"):
+            # Deterministic policy: high/critical events always alert, whatever the model said.
+            assessment["notify"] = True
+        payload["assessment"] = assessment
+    elif template == "email":
+        payload["email_id"] = input.get("email_id")
+        payload["analysis"] = output.get("analysis")
+    else:
+        payload["answer"] = output.get("answer")
+    return payload
+
+
 def on_failed(template: str, run_id: uuid.UUID) -> None:
     with session_scope() as db:
         from app.models import AgentRun

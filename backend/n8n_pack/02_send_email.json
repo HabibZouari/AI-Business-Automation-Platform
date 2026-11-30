@@ -1,0 +1,148 @@
+{
+  "nexus": {
+    "key": "nexus-send-email",
+    "description": "Action workflow: sends an email via SMTP on behalf of Nexus agents (after approval when required) and reports the result.",
+    "risk_level": "medium",
+    "activate": true
+  },
+  "name": "Nexus \u00b7 Action: Send Email",
+  "nodes": [
+    {
+      "id": "se-webhook",
+      "name": "Send Email Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7b7c3b1e-5f7e-4a8e-9a43-0c1d2e3f4a03",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexus/send-email",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "se-respond",
+      "name": "Respond with Execution ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, executionId: $execution.id }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "se-send",
+      "name": "Send Email (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "__SMTP_FROM__",
+        "toEmail": "={{ $json.body.to }}",
+        "subject": "={{ $json.body.subject }}",
+        "emailFormat": "text",
+        "options": {
+          "appendAttribution": false
+        },
+        "text": "={{ $json.body.body }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "__CRED_SMTP_ID__",
+          "name": "Nexus SMTP"
+        }
+      }
+    },
+    {
+      "id": "se-report",
+      "name": "Report Result to Nexus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "__NEXUS_API_URL__/api/v1/hooks/n8n/execution-events",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'success', n8n_execution_id: String($execution.id), n8n_workflow_id: String($workflow.id), result: { to: $('Send Email Webhook').item.json.body.to, subject: $('Send Email Webhook').item.json.body.subject, message_id: $json.messageId || null, accepted: $json.accepted || [] } }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Send Email Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond with Execution ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond with Execution ID": {
+      "main": [
+        [
+          {
+            "node": "Send Email (SMTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email (SMTP)": {
+      "main": [
+        [
+          {
+            "node": "Report Result to Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "__ERROR_WORKFLOW_ID__",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true
+  }
+}

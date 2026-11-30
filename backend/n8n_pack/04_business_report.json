@@ -1,0 +1,326 @@
+{
+  "nexus": {
+    "key": "nexus-business-report",
+    "description": "Weekdays 08:00 (or on demand): collect metrics from Nexus \u2192 Reporting Agent analysis \u2192 report generated and emailed.",
+    "risk_level": "low",
+    "activate": true
+  },
+  "name": "Nexus \u00b7 Scheduled Business Report",
+  "nodes": [
+    {
+      "id": "br-schedule",
+      "name": "Every Weekday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "br-webhook",
+      "name": "Run Report Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        100
+      ],
+      "webhookId": "7b7c3b1e-5f7e-4a8e-9a43-0c1d2e3f4a05",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexus/business-report",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "br-respond",
+      "name": "Respond with Execution ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, executionId: $execution.id }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "br-collect",
+      "name": "Collect Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "__NEXUS_API_URL__/api/v1/hooks/n8n/metrics",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "days",
+              "value": "={{ $('Run Report Webhook').isExecuted ? ($('Run Report Webhook').item.json.body.period_days || 7) : 7 }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "br-generate",
+      "name": "Generate Report (AI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "__NEXUS_API_URL__/api/v1/hooks/n8n/reports",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ period_days: $json.period.days, metrics: $json, resume_url: $execution.resumeUrl, n8n_execution_id: String($execution.id) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "br-wait",
+      "name": "Wait for Report",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "7b7c3b1e-5f7e-4a8e-9a43-0c1d2e3f4a06",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "incomingAuthentication": "basicAuth",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 30,
+        "resumeUnit": "minutes",
+        "options": {}
+      },
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "__CRED_RESUME_AUTH_ID__",
+          "name": "Nexus Resume Auth"
+        }
+      }
+    },
+    {
+      "id": "br-ok",
+      "name": "Report Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "br-ok-c0",
+              "leftValue": "={{ $json.body ? $json.body.stage : '' }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "br-email",
+      "name": "Email Report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1340,
+        -100
+      ],
+      "parameters": {
+        "fromEmail": "__SMTP_FROM__",
+        "toEmail": "__NOTIFY_EMAIL__",
+        "subject": "={{ $json.body.report.title }}",
+        "emailFormat": "html",
+        "options": {
+          "appendAttribution": false
+        },
+        "html": "={{ $json.body.report.html }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "__CRED_SMTP_ID__",
+          "name": "Nexus SMTP"
+        }
+      }
+    },
+    {
+      "id": "br-failed",
+      "name": "Report Not Available",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        100
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Every Weekday 08:00": {
+      "main": [
+        [
+          {
+            "node": "Collect Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Report Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond with Execution ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond with Execution ID": {
+      "main": [
+        [
+          {
+            "node": "Collect Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Metrics": {
+      "main": [
+        [
+          {
+            "node": "Generate Report (AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Report (AI)": {
+      "main": [
+        [
+          {
+            "node": "Wait for Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Report": {
+      "main": [
+        [
+          {
+            "node": "Report Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Completed?": {
+      "main": [
+        [
+          {
+            "node": "Email Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report Not Available",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "__ERROR_WORKFLOW_ID__",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true
+  }
+}

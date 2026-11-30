@@ -1,0 +1,293 @@
+{
+  "nexus": {
+    "key": "nexus-document-routing",
+    "description": "Document processed (AI extraction + validation) \u2192 route: request human approval for financial documents, flag documents with validation errors.",
+    "risk_level": "low",
+    "activate": true
+  },
+  "name": "Nexus \u00b7 Document Approval Routing",
+  "nodes": [
+    {
+      "id": "dr-webhook",
+      "name": "Document Processed Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7b7c3b1e-5f7e-4a8e-9a43-0c1d2e3f4a04",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexus/document-processed",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "dr-respond",
+      "name": "Respond with Execution ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, executionId: $execution.id }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "dr-needs-approval",
+      "name": "Requires Approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dr-needs-approval-c0",
+              "leftValue": "={{ $json.body.event.payload.requires_approval }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "dr-approval",
+      "name": "Create Approval Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "__NEXUS_API_URL__/api/v1/hooks/n8n/approvals",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ document_id: $json.body.event.payload.document_id, reason: 'Routed by n8n: ' + $json.body.event.payload.doc_type + ' requires approval' + ($json.body.event.payload.has_errors ? ' (validation errors present)' : '') }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "dr-email",
+      "name": "Email Reviewer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        920,
+        -120
+      ],
+      "parameters": {
+        "fromEmail": "__SMTP_FROM__",
+        "toEmail": "__NOTIFY_EMAIL__",
+        "subject": "=Approval requested: {{ $('Document Processed Event').item.json.body.event.payload.filename }}",
+        "emailFormat": "text",
+        "options": {
+          "appendAttribution": false
+        },
+        "text": "=A {{ $('Document Processed Event').item.json.body.event.payload.doc_type }} was processed by Nexus AI and needs approval.\n\nFile: {{ $('Document Processed Event').item.json.body.event.payload.filename }}\nTotal: {{ $('Document Processed Event').item.json.body.event.payload.total }} {{ $('Document Processed Event').item.json.body.event.payload.currency }}\nValidation issues: {{ $('Document Processed Event').item.json.body.event.payload.issue_count }}\n\nReview: __APP_URL__/approvals/{{ $json.approval_id }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "__CRED_SMTP_ID__",
+          "name": "Nexus SMTP"
+        }
+      }
+    },
+    {
+      "id": "dr-errors",
+      "name": "Has Validation Errors?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dr-errors-c0",
+              "leftValue": "={{ $json.body.event.payload.has_errors }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "dr-flag",
+      "name": "Flag for Review in Nexus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "__NEXUS_API_URL__/api/v1/hooks/n8n/notifications",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: 'Document needs review: ' + $json.body.event.payload.filename, message: $json.body.event.payload.issue_count + ' validation issue(s) found.', severity: 'warning', link: '/documents/' + $json.body.event.payload.document_id }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    },
+    {
+      "id": "dr-ok",
+      "name": "No Action Needed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        920,
+        200
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Document Processed Event": {
+      "main": [
+        [
+          {
+            "node": "Respond with Execution ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond with Execution ID": {
+      "main": [
+        [
+          {
+            "node": "Requires Approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requires Approval?": {
+      "main": [
+        [
+          {
+            "node": "Create Approval Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Validation Errors?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Approval Request": {
+      "main": [
+        [
+          {
+            "node": "Email Reviewer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Validation Errors?": {
+      "main": [
+        [
+          {
+            "node": "Flag for Review in Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Action Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "__ERROR_WORKFLOW_ID__",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true
+  }
+}

@@ -10,7 +10,9 @@ from typing import Any, Literal, Optional
 
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, Field, field_validator
+from pydantic import BeforeValidator, Field, field_validator
+
+from app.agents.lenient import LenientModel as BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -69,7 +71,7 @@ register(ToolSpec("search_knowledge_base", "Semantic + keyword search over the k
 
 
 class QueryMetricsArgs(BaseModel):
-    metrics: list[str] = Field(..., min_length=1, max_length=12, description="Metric keys from list_metrics")
+    metrics: list[str] = Field(..., min_length=1, max_length=30, description="Metric keys from list_metrics")
     start_date: Optional[date] = Field(None, description="Inclusive start date (YYYY-MM-DD); default 30 days ago")
     end_date: Optional[date] = Field(None, description="Inclusive end date (YYYY-MM-DD); default today")
     include_timeseries: bool = Field(False, description="Also return daily values (count/avg metrics only)")
@@ -88,7 +90,7 @@ def _query_metrics(ctx: RunContext, db: Session, args: QueryMetricsArgs) -> dict
                     pass
             out["metrics"][key] = value
         except KeyError:
-            out["metrics"][key] = {"error": "unknown metric â€” call list_metrics"}
+            out["metrics"][key] = {"error": "unknown metric - call list_metrics"}
     return out
 
 
@@ -281,7 +283,7 @@ register(
         category="documents",
         action_type="update_record",
         policy_params=lambda ctx, db, a: {"record_type": "document", "new_status": a.status},
-        describe=lambda ctx, db, a: (f"Set document status to {a.status}", f"Document {a.document_id} â†’ {a.status}. Note: {a.note}"),
+        describe=lambda ctx, db, a: (f"Set document status to {a.status}", f"Document {a.document_id} -> {a.status}. Note: {a.note}"),
     )
 )
 
@@ -395,7 +397,7 @@ def _trigger_workflow(ctx: RunContext, db: Session, args: TriggerWorkflowArgs) -
         raise ToolError(f"Workflow '{args.workflow_key}' is not permitted for this agent")
     wf = _wf_lookup(db, args.workflow_key)
     if not wf:
-        raise ToolError("workflow not found â€” it may not be synced from n8n yet")
+        raise ToolError("workflow not found - it may not be synced from n8n yet")
     try:
         execution = trigger_workflow(db, wf, {**args.payload, "reason": args.reason}, source="agent", agent_run_id=ctx.run_id)
     except WorkflowError as exc:

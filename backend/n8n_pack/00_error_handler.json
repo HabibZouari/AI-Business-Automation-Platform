@@ -1,0 +1,66 @@
+{
+  "nexus": {
+    "key": "nexus-error-handler",
+    "description": "Error workflow for the Nexus pack: reports every failed execution to Nexus.",
+    "risk_level": "low",
+    "activate": false
+  },
+  "name": "Nexus \u00b7 Error Handler",
+  "nodes": [
+    {
+      "id": "err-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "err-report",
+      "name": "Report Failure to Nexus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "__NEXUS_API_URL__/api/v1/hooks/n8n/execution-events",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'error', n8n_execution_id: $json.execution && $json.execution.id ? String($json.execution.id) : '', n8n_workflow_id: $json.workflow ? String($json.workflow.id) : '', workflow_name: $json.workflow ? $json.workflow.name : '', error_message: $json.execution && $json.execution.error ? $json.execution.error.message : 'Unknown error', last_node: $json.execution ? ($json.execution.lastNodeExecuted || null) : null }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Report Failure to Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

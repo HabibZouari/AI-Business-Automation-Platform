@@ -129,6 +129,7 @@ def save_integration(db: Session, kind: str, config: dict[str, Any], secrets: di
     if record is None:
         record = Integration(kind=kind, name=definition.name, config={}, secrets_encrypted={})
         db.add(record)
+        db.flush()
     record.config = {k: v for k, v in config.items() if k in definition.config_fields}
     stored = dict(record.secrets_encrypted or {})
     for name, value in secrets.items():
@@ -172,6 +173,7 @@ def record_check(db: Session, kind: str, success: bool, message: str, duration_m
     if record is None:
         record = Integration(kind=kind, name=INTEGRATIONS[kind].name, config={}, secrets_encrypted={})
         db.add(record)
+        db.flush()
     record.status = "connected" if success else "error"
     record.last_checked_at = utcnow()
     record.last_error = None if success else message[:2000]

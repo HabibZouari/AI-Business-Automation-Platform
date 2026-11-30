@@ -261,7 +261,14 @@ def _finish_side_effects(run_id, template, status, output, has_callback) -> None
         except Exception:
             log.exception("failure hook failed for run %s", run_id)
     if has_callback:
-        send_run_callback(run_id, {"stage": status, "output": output}, final=True)
+        with session_scope() as db:
+            run = db.get(AgentRun, run_id)
+            input = dict(run.input or {})
+            error = run.error
+        payload = hooks.callback_payload(template, input, status, output)
+        if error and status == "failed":
+            payload["error"] = error
+        send_run_callback(run_id, payload, final=True)
 
 
 def mark_failed(run_id: uuid.UUID, error: str) -> None:
@@ -310,12 +317,14 @@ def run_child_agent(parent: RunContext, slug: str, task: str) -> dict:
 
 def _internal_callback_url(url: str) -> Optional[str]:
     """Only n8n waiting/webhook paths are allowed, and always on the configured n8n host (SSRF guard)."""
-    path = urlsplit(url).path
+    parts = urlsplit(url)
+    path = parts.path
     if not (path.startswith("/webhook-waiting/") or path.startswith("/webhook/") or path.startswith("/webhook-test/")):
         return None
     with session_scope() as db:
         base = get_integration(db, "n8n").config.get("webhook_base_url") or settings.n8n_base_url
-    return base.rstrip("/") + path
+    # Keep the query string: n8n signs resume URLs (?signature=...).
+    return base.rstrip("/") + path + (f"?{parts.query}" if parts.query else "")
 
 
 def send_run_callback(run_id: uuid.UUID, payload: dict, final: bool = False) -> None:
@@ -339,7 +348,8 @@ def deliver_callback(run_id: uuid.UUID, payload: dict) -> None:
     if target is None:
         log.warning("refusing callback to non-n8n url for run %s", run_id)
         return
-    resp = httpx.post(target, json=payload, headers={"X-Nexus-Webhook-Secret": settings.webhook_secret}, timeout=20)
+    # n8n Wait nodes authenticate the resume call with the "Nexus Resume Auth" basic credential.
+    resp = httpx.post(target, json=payload, auth=("nexus", settings.webhook_secret), headers={"X-Nexus-Webhook-Secret": settings.webhook_secret}, timeout=20)
     with session_scope() as db:
         log_integration(db, "n8n", "resume_callback", resp.status_code < 400, f"run {run_id}: HTTP {resp.status_code}")
     resp.raise_for_status()

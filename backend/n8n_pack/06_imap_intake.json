@@ -1,0 +1,99 @@
+{
+  "nexus": {
+    "key": "nexus-imap-intake",
+    "description": "Optional: polls a real mailbox over IMAP and forwards new mail to Nexus. Add an IMAP credential in n8n, then activate.",
+    "risk_level": "low",
+    "activate": false
+  },
+  "name": "Nexus \u00b7 IMAP Mailbox Intake (optional)",
+  "nodes": [
+    {
+      "id": "im-trigger",
+      "name": "IMAP Email Trigger",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "format": "simple",
+        "options": {}
+      }
+    },
+    {
+      "id": "im-normalize",
+      "name": "Normalize Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Maps the IMAP trigger output to the Nexus email contract.\nconst e = $input.first().json;\nconst from = e.from || (e.metadata && e.metadata.from) || '';\nconst m = String(from).match(/<([^>]+)>/);\nreturn [{\n  json: {\n    message_id: e.messageId || (e.metadata && e.metadata['message-id']) || null,\n    from: (m ? m[1] : String(from)).trim().toLowerCase(),\n    from_name: m ? String(from).replace(/<[^>]+>/, '').replace(/\"/g, '').trim() || null : null,\n    to: e.to || null,\n    subject: e.subject || '',\n    text: e.textPlain || e.text || null,\n    html: e.textHtml || e.html || null,\n    date: e.date || null,\n    provider: 'imap',\n  },\n}];"
+      }
+    },
+    {
+      "id": "im-send",
+      "name": "Send to Nexus Email Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "__NEXUS_API_URL__/api/v1/hooks/n8n/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $json, { n8n_execution_id: String($execution.id) })) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_WEBHOOK_AUTH_ID__",
+          "name": "Nexus Webhook Auth"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "IMAP Email Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Email": {
+      "main": [
+        [
+          {
+            "node": "Send to Nexus Email Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "__ERROR_WORKFLOW_ID__",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true
+  }
+}
