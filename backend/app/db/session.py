@@ -20,6 +20,8 @@ engine = create_engine(
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
+import app.db.hooks  # noqa: E402,F401  (registers post-commit listeners)
+
 
 def get_db() -> Iterator[Session]:
     db = SessionLocal()

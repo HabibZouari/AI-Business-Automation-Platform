@@ -74,6 +74,38 @@ def clean_state(database):
     yield
 
 
+@pytest.fixture(autouse=True, scope="session")
+def eager_celery():
+    """Run Celery tasks synchronously so tests exercise the full asynchronous chain."""
+    from app.workers.celery_app import celery_app
+
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = True
+    yield
+
+
+@pytest.fixture
+def script():
+    """Installs a scripted LLM for the duration of a test."""
+    from app.services import llm
+    from tests.fakes import Script, ScriptedChatModel
+
+    s = Script()
+    llm.set_chat_model_override(lambda model, temperature: ScriptedChatModel(script=s))
+    yield s
+    llm.set_chat_model_override(None)
+
+
+@pytest.fixture
+def fake_embeddings():
+    from app.services import llm
+    from tests.fakes import fake_embed
+
+    llm.set_embedding_override(fake_embed)
+    yield
+    llm.set_embedding_override(None)
+
+
 @pytest.fixture
 def client():
     from fastapi.testclient import TestClient
