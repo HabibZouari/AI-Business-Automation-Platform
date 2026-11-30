@@ -17,7 +17,7 @@ TEMPLATES = {
         "label": "Business Reporting",
         "description": "Queries authorized business metrics, identifies trends and writes grounded reports with recommendations.",
         "graph": "agent ⇄ tools → compose report",
-        "default_tools": ["list_metrics", "query_business_metrics", "search_knowledge_base", "search_documents", "search_emails"],
+        "default_tools": ["list_metrics", "query_business_metrics", "list_datasets", "query_dataset", "search_knowledge_base", "search_documents", "search_emails"],
     },
     "operations": {
         "label": "Operations",

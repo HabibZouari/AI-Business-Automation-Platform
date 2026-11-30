@@ -28,6 +28,9 @@ class LenientModel(BaseModel):
         data = dict(data)
         for name, field in cls.model_fields.items():
             value = data.get(name)
+            if value is None and name in data and not field.is_required():
+                data.pop(name)  # explicit null for an optional field -> use the field default
+                continue
             if not isinstance(value, str):
                 continue
             container, is_list = _is_container(field.annotation)

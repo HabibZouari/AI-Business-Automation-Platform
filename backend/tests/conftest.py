@@ -49,7 +49,7 @@ def database():
     yield
 
 
-TRUNCATE_EXCLUDE = {"alembic_version", "app_settings", "checkpoint_migrations"}
+TRUNCATE_EXCLUDE = {"alembic_version", "checkpoint_migrations"}
 
 
 @pytest.fixture(autouse=True)

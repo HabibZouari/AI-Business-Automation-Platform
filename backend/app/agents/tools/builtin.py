@@ -98,6 +98,41 @@ class NoArgs(BaseModel):
     pass
 
 
+class QueryDatasetArgs(BaseModel):
+    dataset: str = Field(..., max_length=200, description="Dataset name from list_datasets")
+    column: Optional[str] = Field(None, max_length=200, description="Numeric column (not needed for count)")
+    aggregation: Literal["sum", "avg", "min", "max", "count"] = "sum"
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    daily: bool = Field(False, description="Also return daily values")
+
+
+def _query_dataset(ctx: RunContext, db: Session, args: QueryDatasetArgs) -> dict:
+    from app.models import Dataset
+    from app.services import datasets
+
+    ds = db.scalar(select(Dataset).where(Dataset.name == args.dataset))
+    if ds is None:
+        raise ToolError("dataset not found - call list_datasets")
+    start, end = metrics.to_range(args.start_date, args.end_date)
+    try:
+        value = datasets.aggregate(db, ds, args.column, args.aggregation, start, end)
+    except (ValueError, KeyError) as exc:
+        raise ToolError(str(exc))
+    out = {"dataset": ds.name, "column": args.column, "aggregation": args.aggregation, "period": {"start": start.date().isoformat(), "end": end.date().isoformat()}, "value": value}
+    if args.daily:
+        out["daily"] = datasets.aggregate_series(db, ds, args.column, args.aggregation, start, end)
+    return out
+
+
+def _list_datasets(ctx: RunContext, db: Session, args: "NoArgs") -> dict:
+    from app.models import Dataset
+
+    return {"datasets": [{"name": d.name, "description": d.description, "columns": d.columns, "date_column": d.date_column, "rows": d.row_count} for d in db.scalars(select(Dataset))]}
+
+
+register(ToolSpec("query_dataset", "Aggregate a numeric column of an uploaded business dataset (sum/avg/min/max/count) over a date range.", QueryDatasetArgs, _query_dataset, category="analytics"))
+register(ToolSpec("list_datasets", "List uploaded business datasets and their columns.", NoArgs, _list_datasets, category="analytics"))
 register(ToolSpec("query_business_metrics", "Compute business metrics from real operational data for a date range. Only catalog metrics are available.", QueryMetricsArgs, _query_metrics, category="analytics"))
 register(ToolSpec("list_metrics", "List available business metrics with definitions.", NoArgs, lambda ctx, db, a: {"metrics": metrics.catalog_list()}, category="analytics"))
 
