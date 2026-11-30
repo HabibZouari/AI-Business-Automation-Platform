@@ -31,18 +31,21 @@ def detect(db: Session, end_date: Optional[datetime] = None, metric_keys: Option
     for key in metric_keys or WATCHED:
         series = metrics.timeseries(db, key, start, end)
         values = [p["value"] or 0 for p in series]
-        if len(values) < min_points + 1 or sum(values) == 0:
-            continue
-        history, (latest_date, latest) = values[:-1], (series[-1]["date"], values[-1])
+        latest_date, latest = series[-1]["date"], values[-1]
+        history = values[:-1]
+        # Days before the metric's first activity are "no data yet", not real zeros.
+        first_active = next((i for i, v in enumerate(history) if v), None)
+        if first_active is None:
+            continue  # no history at all: nothing to compare against
+        history = history[first_active:]
+        if len(history) < min_points:
+            continue  # not enough real history to call anything unusual
         median = statistics.median(history)
         mad = statistics.median([abs(v - median) for v in history])
-        scale = 1.4826 * mad if mad else (statistics.pstdev(history) or 0)
-        if scale == 0:
-            if latest == median:
-                continue
-            z = float("inf")
-        else:
-            z = (latest - median) / scale
+        scale = 1.4826 * mad if mad else statistics.pstdev(history)
+        if not scale:
+            continue  # no variability in the history: a robust deviation cannot be estimated
+        z = (latest - median) / scale
         if abs(z) >= threshold and abs(latest - median) >= 2:
             m = metrics.CATALOG[key]
             found.append(
@@ -52,7 +55,7 @@ def detect(db: Session, end_date: Optional[datetime] = None, metric_keys: Option
                     "date": latest_date,
                     "value": latest,
                     "expected": round(median, 2),
-                    "z_score": round(z, 2) if z != float("inf") else "inf",
+                    "z_score": round(z, 2),
                     "direction": "up" if latest > median else "down",
                     "bad": (latest > median) != m.higher_is_better,
                 }

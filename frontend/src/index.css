@@ -1,0 +1,143 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Components use semantic names only (bg-surface, text-muted, ...). */
+@theme {
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-info-soft: var(--info-soft);
+}
+
+:root {
+  --canvas: #f7f7f8;
+  --surface: #ffffff;
+  --surface-2: #f3f4f6;
+  --border: #e6e7ea;
+  --border-strong: #d4d6db;
+  --fg: #18181b;
+  --muted: #5f6370;
+  --subtle: #8b8f9a;
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --accent-soft: #eaf1fe;
+  --good: #067a1a;
+  --good-soft: #e8f6ea;
+  --warn: #a16207;
+  --warn-soft: #fdf4df;
+  --bad: #c62f30;
+  --bad-soft: #fdecec;
+  --info-soft: #eef2ff;
+
+  /* Chart roles (validated reference palette, light steps) */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
+  --chart-good: #0aac23;
+  --chart-critical: #dc3c3d;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --chart-ink: #666666;
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #0d0d0f;
+  --surface: #161618;
+  --surface-2: #1d1d21;
+  --border: #29292e;
+  --border-strong: #37373d;
+  --fg: #ededef;
+  --muted: #a1a1aa;
+  --subtle: #71717a;
+  --accent: #4f8cf7;
+  --accent-fg: #ffffff;
+  --accent-soft: #172440;
+  --good: #53c556;
+  --good-soft: #132a17;
+  --warn: #f5b93a;
+  --warn-soft: #2d2410;
+  --bad: #f07171;
+  --bad-soft: #341617;
+  --info-soft: #1a1d33;
+
+  /* Chart roles (dark steps of the same ramps) */
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
+  --chart-good: #0aac23;
+  --chart-critical: #dc3c3d;
+  --chart-grid: #303030;
+  --chart-axis: #474747;
+  --chart-ink: #9c9c9c;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-canvas text-fg font-sans antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Thin, quiet scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
