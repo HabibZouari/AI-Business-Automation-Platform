@@ -31,6 +31,7 @@ class LLMConfig:
     default_model: str
     embedding_model: str
     enabled: bool
+    embedding_base_url: str = ""
 
     @property
     def configured(self) -> bool:
@@ -58,6 +59,7 @@ def load_llm_config(db: Optional[Session] = None) -> LLMConfig:
             default_model=c.get("default_model") or settings.llm_default_model,
             embedding_model=c.get("embedding_model") or settings.embedding_model,
             enabled=eff.enabled,
+            embedding_base_url=c.get("embedding_base_url") or "",
         )
 
     if db is not None:
@@ -130,9 +132,13 @@ def embed_texts(cfg: LLMConfig, texts: list[str]) -> list[list[float]]:
         return [_pad(v) for v in _embedding_override(texts)]
     if not cfg.configured:
         raise LLMNotConfigured("No AI provider configured for embeddings.")
-    client = OpenAI(api_key=cfg.api_key or "not-required", base_url=cfg.base_url or None, timeout=settings.llm_timeout_seconds, max_retries=3)
+    if cfg.embedding_base_url:
+        # Separate (typically local, keyless) endpoint: never forward the chat provider's key.
+        client = OpenAI(api_key="not-required", base_url=cfg.embedding_base_url, timeout=settings.llm_timeout_seconds, max_retries=3)
+    else:
+        client = OpenAI(api_key=cfg.api_key or "not-required", base_url=cfg.base_url or None, timeout=settings.llm_timeout_seconds, max_retries=3)
     kwargs = {}
-    if cfg.provider == "openai" and cfg.embedding_model.startswith("text-embedding-3"):
+    if cfg.provider == "openai" and not cfg.embedding_base_url and cfg.embedding_model.startswith("text-embedding-3"):
         kwargs["dimensions"] = settings.embedding_store_dim
     out: list[list[float]] = []
     for i in range(0, len(texts), 64):

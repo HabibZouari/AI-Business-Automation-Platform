@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     openai_base_url: str = Field("", alias="OPENAI_BASE_URL")
     llm_default_model: str = Field("gpt-4o-mini", alias="LLM_DEFAULT_MODEL")
     embedding_model: str = Field("text-embedding-3-small", alias="EMBEDDING_MODEL")
+    # Optional separate OpenAI-compatible endpoint for embeddings (e.g. local Ollama while
+    # chat runs on a hosted provider). Empty = same endpoint as chat.
+    embedding_base_url: str = Field("", alias="EMBEDDING_BASE_URL")
     llm_timeout_seconds: int = Field(120, alias="LLM_TIMEOUT_SECONDS")
 
     # --- n8n defaults (overridable in Integrations) ---

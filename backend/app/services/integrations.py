@@ -35,6 +35,7 @@ def _env_defaults() -> dict[str, dict[str, Any]]:
                 "base_url": settings.openai_base_url,
                 "default_model": settings.llm_default_model,
                 "embedding_model": settings.embedding_model,
+                "embedding_base_url": settings.embedding_base_url,
             },
             "secrets": {"api_key": settings.openai_api_key},
         },
@@ -68,7 +69,7 @@ INTEGRATIONS: dict[str, IntegrationDef] = {
         "openai",
         "AI provider (OpenAI / compatible)",
         "LLM and embedding provider used by all agents. Supports OpenAI and any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio).",
-        ("provider", "base_url", "default_model", "embedding_model"),
+        ("provider", "base_url", "default_model", "embedding_model", "embedding_base_url"),
         ("api_key",),
     ),
     "n8n": IntegrationDef(

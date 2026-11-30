@@ -19,6 +19,7 @@ const FIELD_META: Record<string, { label: string; hint?: string; type?: string; 
   base_url: { label: "Base URL", hint: "For OpenAI leave empty. Ollama on the Docker host: http://host.docker.internal:11434/v1 · n8n: http://n8n:5678" },
   default_model: { label: "Default chat model", hint: "e.g. gpt-4o-mini, llama3.2" },
   embedding_model: { label: "Embedding model", hint: "e.g. text-embedding-3-small, nomic-embed-text" },
+  embedding_base_url: { label: "Embedding base URL (optional)", hint: "Separate endpoint for embeddings, e.g. local Ollama http://host.docker.internal:11434/v1 while chat uses a hosted provider. Empty = same as Base URL." },
   webhook_base_url: { label: "Webhook base URL", hint: "Where Nexus calls n8n webhooks (inside Docker: http://n8n:5678)" },
   editor_url: { label: "Editor URL", hint: "Browser URL of the n8n editor (for links)" },
   host: { label: "SMTP host" },

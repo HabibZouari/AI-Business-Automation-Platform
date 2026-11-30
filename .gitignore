@@ -13,3 +13,8 @@ backups/
 .DS_Store
 .vscode/
 .idea/
+
+# Personal / local-only files
+automation_prompt.md
+.claude/
+CLAUDE.md

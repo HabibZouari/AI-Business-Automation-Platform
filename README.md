@@ -110,6 +110,7 @@ approval rules are created automatically when the API starts.
 |---|---|
 | OpenAI | Provider `OpenAI`, API key, model e.g. `gpt-4o-mini`, embeddings `text-embedding-3-small` |
 | Ollama (local) | Provider `OpenAI-compatible`, base URL `http://host.docker.internal:11434/v1`, model e.g. `llama3.2`, embeddings `nomic-embed-text` (`ollama pull nomic-embed-text`) |
+| NVIDIA API catalog | Provider `OpenAI-compatible`, base URL `https://integrate.api.nvidia.com/v1`, an `nvapi-` key, model e.g. `nvidia/nemotron-3.5-super-vl-120b-a12b`. Keep embeddings local with **Embedding base URL** `http://host.docker.internal:11434/v1` + `nomic-embed-text` |
 | vLLM / LM Studio / gateways | Provider `OpenAI-compatible`, their `/v1` base URL (+ key if needed) |
 
 Press **Test connection**: it performs a real chat call and a real embedding call and
@@ -227,7 +228,7 @@ All configuration is environment-based (see [`.env.example`](.env.example)); val
 | `NEXUS_WEBHOOK_SECRET` | Shared secret between Nexus and n8n |
 | `NEXUS_SECURE_COOKIES` | `true` behind HTTPS |
 | `DATABASE_URL`, `REDIS_URL` | Infrastructure |
-| `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `LLM_DEFAULT_MODEL`, `EMBEDDING_MODEL` | AI provider defaults |
+| `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `LLM_DEFAULT_MODEL`, `EMBEDDING_MODEL`, `EMBEDDING_BASE_URL` | AI provider defaults |
 | `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_ENCRYPTION_KEY` | n8n |
 | `SMTP_*` | Nexus notification email |
 | `NEXUS_RATE_LIMIT_PER_MINUTE`, `NEXUS_AUTH_RATE_LIMIT_PER_MINUTE`, `NEXUS_MAX_UPLOAD_MB` | Limits |
@@ -302,7 +303,7 @@ scripts/             secrets generation, backup, restore
 ## Testing
 
 ```bash
-# Backend: 64 tests against real PostgreSQL/pgvector and Redis (a separate *_test database)
+# Backend: 66 tests against real PostgreSQL/pgvector and Redis (a separate *_test database)
 docker compose run --rm --no-deps -v "$PWD/backend:/app" backend test
 
 # Frontend: type-check, unit tests, production build

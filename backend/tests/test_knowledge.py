@@ -65,3 +65,45 @@ def test_keyword_search_without_embeddings(client, auth):
     res = client.post("/api/v1/knowledge/search", headers=auth, json={"query": "refund within 30 days"}).json()
     assert res["semantic_enabled"] is False
     assert res["results"][0]["keyword_rank"] == 1
+
+
+def test_embeddings_use_separate_endpoint_without_forwarding_chat_key(monkeypatch):
+    """Chat on a hosted provider, embeddings on a local keyless endpoint (e.g. Ollama)."""
+    from types import SimpleNamespace
+
+    from app.services import llm
+
+    clients = []
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            clients.append(self)
+            self.embeddings = SimpleNamespace(create=self._create)
+
+        def _create(self, model, input, **kwargs):
+            self.request = {"model": model, "input": input, **kwargs}
+            return SimpleNamespace(data=[SimpleNamespace(index=i, embedding=[0.1, 0.2, 0.3]) for i in range(len(input))])
+
+    monkeypatch.setattr(llm, "OpenAI", FakeOpenAI)
+    cfg = llm.LLMConfig(
+        provider="openai_compatible",
+        api_key="fake-chat-key-for-test",
+        base_url="https://chat.example.test/v1",
+        default_model="big-chat-model",
+        embedding_model="nomic-embed-text",
+        enabled=True,
+        embedding_base_url="http://ollama.test/v1",
+    )
+    vectors = llm.embed_texts(cfg, ["hello"])
+    (client,) = clients
+    assert client.kwargs["base_url"] == "http://ollama.test/v1"
+    assert client.kwargs["api_key"] != "fake-chat-key-for-test"
+    assert client.request["model"] == "nomic-embed-text" and "dimensions" not in client.request
+    assert len(vectors[0]) == 1536 and vectors[0][:3] == [0.1, 0.2, 0.3]
+
+    # Without a separate endpoint, embeddings go to the chat endpoint with its key.
+    clients.clear()
+    cfg.embedding_base_url = ""
+    llm.embed_texts(cfg, ["hello"])
+    assert clients[0].kwargs["base_url"] == "https://chat.example.test/v1" and clients[0].kwargs["api_key"] == "fake-chat-key-for-test"
