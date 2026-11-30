@@ -186,7 +186,3 @@ def search(
             }
         )
     return results
-
-
-def refresh_source_stats(db: Session, source: KnowledgeSource) -> None:
-    source.updated_at = utcnow()

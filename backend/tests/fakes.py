@@ -48,6 +48,8 @@ class ScriptedChatModel(BaseChatModel):
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         self.script.calls.append(messages)
         item = self.script.pop()
+        if isinstance(item, Exception):
+            raise item
         assert isinstance(item, AIMessage), f"expected AIMessage in script, got {type(item)}"
         return ChatResult(generations=[ChatGeneration(message=item)])
 

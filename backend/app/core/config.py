@@ -83,6 +83,19 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
 
+    def insecure_settings(self) -> list[str]:
+        """Settings that must be changed before running in production."""
+        problems = []
+        if self.secret_key.startswith("change-me") or len(self.secret_key) < 32:
+            problems.append("NEXUS_SECRET_KEY must be a random value of at least 32 characters")
+        if not self.encryption_key or self.encryption_key.startswith("change-me"):
+            problems.append("NEXUS_ENCRYPTION_KEY must be set (Fernet key)")
+        if self.webhook_secret.startswith("change-me") or len(self.webhook_secret) < 24:
+            problems.append("NEXUS_WEBHOOK_SECRET must be a random value of at least 24 characters")
+        if not self.secure_cookies:
+            problems.append("NEXUS_SECURE_COOKIES must be true (serve over HTTPS)")
+        return problems
+
 
 @lru_cache
 def get_settings() -> Settings:

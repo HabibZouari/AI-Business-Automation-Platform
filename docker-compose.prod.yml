@@ -1,0 +1,53 @@
+# Production overrides:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Put a TLS-terminating reverse proxy (Caddy, Traefik, nginx, a cloud load balancer) in
+# front of the `frontend` (Nexus UI + API) and `n8n` services.
+x-backend-prod: &backend-prod
+  build:
+    context: ./backend
+    args:
+      INSTALL_DEV: "false"
+  environment:
+    NEXUS_ENV: production
+    NEXUS_SECURE_COOKIES: "true"
+    NEXUS_UPLOAD_DIR: /data/uploads
+    API_WORKERS: ${API_WORKERS:-4}
+  restart: always
+
+services:
+  postgres:
+    ports: !reset []
+    restart: always
+
+  redis:
+    restart: always
+
+  backend:
+    <<: *backend-prod
+    ports: !reset []
+
+  worker:
+    <<: *backend-prod
+    environment:
+      NEXUS_ENV: production
+      NEXUS_SECURE_COOKIES: "true"
+      NEXUS_UPLOAD_DIR: /data/uploads
+      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-4}
+
+  beat:
+    <<: *backend-prod
+
+  n8n:
+    environment:
+      N8N_HOST: ${N8N_PUBLIC_HOST:-localhost}
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: ${N8N_PUBLIC_URL:-https://localhost/}
+      N8N_SECURE_COOKIE: "true"
+    restart: always
+
+  # Mailpit is a development mail catcher; production uses a real SMTP provider.
+  mailpit:
+    profiles: ["dev"]
+
+  frontend:
+    restart: always

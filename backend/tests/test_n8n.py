@@ -164,6 +164,20 @@ def test_schedule_tick_starts_agent_run(client, auth):
     assert run is not None  # fails afterwards for lack of an LLM, which is expected here
 
 
+def test_sync_makes_new_workflows_visible_in_same_transaction(client):
+    """Regression: install_pack assigns keys right after syncing on a fresh install."""
+    from app.services.workflows import sync_workflows
+
+    class FakeClient:
+        def list_workflows(self):
+            return [{"id": "wf1", "name": "Intake", "active": True, "nodes": [{"type": "n8n-nodes-base.webhook", "parameters": {"path": "nexus/email-inbound", "httpMethod": "POST"}}], "connections": {}}]
+
+    with session_scope() as db:
+        assert sync_workflows(db, FakeClient()) == 1
+        row = db.scalar(select(Workflow).where(Workflow.n8n_workflow_id == "wf1"))
+        assert row is not None and row.webhook_path == "nexus/email-inbound" and row.trigger_types == ["webhook"]
+
+
 def test_schedule_validation(client, auth):
     r = client.post("/api/v1/schedules", headers=auth, json={"name": "bad", "cron": "61 * * * *", "target_type": "report"})
     assert r.status_code == 422

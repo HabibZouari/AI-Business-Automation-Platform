@@ -109,10 +109,12 @@ def sync_workflows(db: Session, client: N8nClient) -> int:
         row.n8n_updated_at = _parse_ts(wf.get("updatedAt"))
         row.synced_at = utcnow()
         row.archived = bool(wf.get("isArchived"))
+    db.flush()  # make new rows visible to follow-up queries in this transaction
     for row in db.scalars(select(Workflow).where(Workflow.archived.is_(False))):
         if row.n8n_workflow_id not in seen:
             row.archived = True
             row.active = False
+    db.flush()
     return len(remote)
 
 

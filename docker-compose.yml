@@ -109,7 +109,6 @@ services:
       - "${N8N_PORT:-5678}:5678"
     volumes:
       - n8ndata:/home/node/.n8n
-      - ./n8n/workflows:/workflows:ro
     depends_on:
       postgres:
         condition: service_healthy

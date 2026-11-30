@@ -19,6 +19,12 @@ from app.db.session import engine
 configure_logging(settings.log_level)
 log = logging.getLogger("nexus.api")
 
+_problems = settings.insecure_settings()
+if settings.is_production and _problems:
+    raise RuntimeError("Refusing to start in production with insecure configuration: " + "; ".join(_problems))
+for _p in _problems:
+    log.warning("insecure configuration (acceptable only for development): %s", _p)
+
 app = FastAPI(
     title="Nexus AI API",
     version="1.0.0",
